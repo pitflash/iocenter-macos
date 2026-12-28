@@ -47,6 +47,7 @@ from PyQt6.QtWidgets import (
 )
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bqhid    # noqa: E402
 import bqkeyd   # noqa: E402  -- HID-Logik wird geteilt, nicht dupliziert
 import bqimage  # noqa: E402  -- Tastenbilder (Whitelist 0x20 0x02/0x03)
 import bqdock   # noqa: E402  -- Media-Dock (Whitelist 0x21 ...)
@@ -62,12 +63,15 @@ from bqui import (SPACE_XS, SPACE_S, SPACE_M, SPACE_L, SPACE_XL, ACCENT,
                   border, primary_button, status_badge,
                   BusyOverlay)  # noqa: E402
 import bqi18n  # noqa: E402
+
+if bqhid.IS_MACOS:
+    import bqmac  # noqa: E402
 from bqi18n import tr  # noqa: E402
 
 CONFIG_PATH = bqkeyd.DEFAULT_CONFIG
 SERVICE = "bqkeyd.service"
 NO_VKEY = "(keine)"          # interner Schlüssel, Anzeige läuft über tr()
-VKEY_CHOICES = [NO_VKEY] + ["F%d" % n for n in range(13, 25)]
+VKEY_CHOICES = [NO_VKEY] + list(bqkeyd.KEY_NAMES)
 BACKUP_DIR = bqpaths.BACKUP_DIR
 DOCK_BACKUP_DIR = bqpaths.DOCK_BACKUP_DIR
 SAFETY_NOTICE_VERSION = 1
@@ -140,6 +144,8 @@ def remember_safety_notice(settings):
 
 def udev_diagnostics():
     """Prüft die wirksamen Rechte; ein bestimmter Regelname allein genügt nicht."""
+    if bqhid.IS_MACOS:
+        return mac_diagnostics()
     vendor_nodes = bqkeyd.find_vendor_node()
     lamp_nodes = bqlamp.find_lamparray_node()
     nodes = sorted(set(vendor_nodes + lamp_nodes))
@@ -160,6 +166,33 @@ def udev_diagnostics():
         "rule_paths": installed_rules,
         "uinput_exists": uinput_exists,
         "uinput_ready": uinput_exists and os.access("/dev/uinput", os.W_OK),
+    }
+
+
+def mac_diagnostics():
+    """Wie udev_diagnostics(): Öffnen probieren statt Dateirechte lesen."""
+    try:
+        vendor_nodes = bqkeyd.find_vendor_node()
+        lamp_nodes = bqlamp.find_lamparray_node()
+    except OSError:
+        vendor_nodes, lamp_nodes = [], []
+    nodes = sorted(set(vendor_nodes + lamp_nodes))
+    inaccessible = []
+    for node in nodes:
+        try:
+            bqhid.close(bqhid.open_device(node, os.O_RDONLY))
+        except OSError:
+            inaccessible.append(node)
+    return {
+        "vendor_nodes": vendor_nodes,
+        "lamp_nodes": lamp_nodes,
+        "nodes": nodes,
+        "inaccessible": inaccessible,
+        "hidraw_ready": bool(vendor_nodes) and bool(lamp_nodes)
+                            and not inaccessible,
+        "rule_paths": [],
+        "uinput_exists": True,
+        "uinput_ready": bqmac.accessibility_trusted(),
     }
 
 
@@ -273,6 +306,8 @@ def terminal_command():
 
 def load_desktop_apps():
     """Liest installierte Anwendungen aus den .desktop-Verzeichnissen."""
+    if bqhid.IS_MACOS:
+        return bqmac.load_apps()
     data_dirs = os.environ.get(
         "XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")
     home = os.environ.get(
@@ -588,7 +623,6 @@ class HidListener(QThread):
         self._running = True
 
     def run(self):
-        import select
         fd = node = None
         while self._running:
             if fd is None:
@@ -598,24 +632,22 @@ class HidListener(QThread):
                     self.msleep(2000)
                     continue
                 try:
-                    fd = os.open("/dev/" + nodes[0], os.O_RDONLY | os.O_NONBLOCK)
+                    fd = bqhid.open_device(bqhid.device_path(nodes[0]),
+                                           os.O_RDONLY | os.O_NONBLOCK)
                     node = nodes[0]
                 except OSError as exc:
-                    self.status.emit(tr("Kein Zugriff auf /dev/%s (%s)")
-                                     % (nodes[0], exc), False)
+                    self.status.emit(tr("Kein Zugriff auf %s (%s)")
+                                     % (bqhid.device_path(nodes[0]), exc),
+                                     False)
                     self.msleep(3000)
                     continue
-                self.status.emit(tr("Verbunden über /dev/%s") % node, True)
+                self.status.emit(tr("Verbunden über %s")
+                                 % bqhid.device_path(node), True)
 
-            ready, _, _ = select.select([fd], [], [], 0.5)
-            if not ready:
-                continue
             try:
-                data = os.read(fd, 512)
-            except BlockingIOError:
-                continue
+                data = bqhid.read(fd, 512, 0.5)
             except OSError:
-                os.close(fd)
+                bqhid.close(fd)
                 fd = None
                 self.status.emit(tr("Tastatur getrennt"), False)
                 continue
@@ -626,7 +658,7 @@ class HidListener(QThread):
                 self.pressed.emit(event[0])
 
         if fd is not None:
-            os.close(fd)
+            bqhid.close(fd)
 
     def stop(self):
         self._running = False
@@ -2356,6 +2388,13 @@ class SafetyNoticeDialog(QDialog):
                 "ist. Ein Abbruch kann Daten auf dem Gerät unvollständig "
                 "hinterlassen.")),
             (tr("Berechtigungen, Befehle und Sicherungen"), tr(
+                "Die App braucht Zugriff auf das Gerät und für virtuelle "
+                "Tasten die Bedienungshilfen-Berechtigung. Hinterlegte "
+                "Tastenbefehle laufen mit deinen Benutzerrechten — verwende "
+                "deshalb nur vertrauenswürdige Kommandos und Dateien. "
+                "Automatische Sicherungen können bei der Wiederherstellung "
+                "helfen, sind aber keine Garantie für eine erfolgreiche "
+                "Rettung.") if bqhid.IS_MACOS else tr(
                 "Die udev-Regel erlaubt deinem Benutzer den direkten Zugriff "
                 "auf das Gerät und auf uinput. Hinterlegte Tastenbefehle "
                 "laufen mit deinen Benutzerrechten — verwende deshalb nur "
@@ -2525,9 +2564,11 @@ class HelpDialog(QDialog):
         self.access_badge = status_badge("")
         access_header.addWidget(self.access_badge)
         access_layout.addLayout(access_header)
-        access_layout.addWidget(hint(tr(
-            "Die App läuft ohne root. Eine eng begrenzte udev-Regel gibt dem "
-            "aktiven Benutzer Zugriff auf Dark Mount und optional uinput.")))
+        if not bqhid.IS_MACOS:
+            access_layout.addWidget(hint(tr(
+                "Die App läuft ohne root. Eine eng begrenzte udev-Regel gibt "
+                "dem aktiven Benutzer Zugriff auf Dark Mount und optional "
+                "uinput.")))
 
         self.rule_status = QLabel()
         self.rule_status.setWordWrap(True)
@@ -2558,6 +2599,11 @@ class HelpDialog(QDialog):
             "verbinden. AUR-, DEB- und RPM-Pakete installieren die Regel "
             "später automatisch."))
         access_layout.addWidget(self.access_hint)
+        if bqhid.IS_MACOS:
+            self.access_hint.setText(tr(
+                "Berechtigungen: Systemeinstellungen → Datenschutz & "
+                "Sicherheit → Eingabeüberwachung und Bedienungshilfen. "
+                "Danach die App neu starten."))
         layout.addWidget(access)
 
         layout.addStretch(1)
@@ -2624,9 +2670,38 @@ class HelpDialog(QDialog):
     def show_license(self):
         LicenseDialog(self).exec()
 
+    def _refresh_mac_status(self, status, connected):
+        for widget in (self.copy_udev_button, self.remove_udev_button,
+                       self.rule_status):
+            widget.hide()
+        if status["hidraw_ready"] and status["uinput_ready"]:
+            self.access_badge.setText(tr("Alles bereit"))
+        elif status["hidraw_ready"]:
+            self.access_badge.setText(tr("Grundfunktionen bereit"))
+        elif connected:
+            self.access_badge.setText(tr("Berechtigung fehlt"))
+        else:
+            self.access_badge.setText(tr("Einrichtung erforderlich"))
+        if not connected:
+            self.device_status.setText(tr("○ Dark Mount nicht verbunden"))
+        elif status["hidraw_ready"]:
+            self.device_status.setText(
+                tr("✓ Dark Mount erkannt — HID-Zugriff funktioniert"))
+        else:
+            self.device_status.setText(
+                tr("! Dark Mount erkannt — kein Zugriff auf %s")
+                % ", ".join(status["inaccessible"]))
+        self.uinput_status.setText(
+            tr("✓ Virtuelle F13–F20-Tasten verfügbar")
+            if status["uinput_ready"]
+            else tr("! Bedienungshilfen-Berechtigung fehlt"))
+
     def refresh_access_status(self):
         status = udev_diagnostics()
         connected = bool(status["nodes"])
+        if bqhid.IS_MACOS:
+            self._refresh_mac_status(status, connected)
+            return
         self.copy_udev_button.setVisible(not bool(status["rule_paths"]))
         manual_rule = "/etc/udev/rules.d/" + UDEV_RULE_NAME
         self.remove_udev_button.setVisible(manual_rule in status["rule_paths"])
@@ -2864,6 +2939,15 @@ class MainWindow(QMainWindow):
         if self._access_warning_dismissed:
             return
 
+        if bqhid.IS_MACOS:
+            self.access_warning_title.setText(tr("Berechtigung fehlt"))
+            self.access_warning_text.setText(tr(
+                "Berechtigungen: Systemeinstellungen → Datenschutz & "
+                "Sicherheit → Eingabeüberwachung und Bedienungshilfen. "
+                "Danach die App neu starten."))
+            self.access_warning.show()
+            return
+
         if "hidraw" in reasons:
             self.access_warning_title.setText(
                 tr("Gerätezugriff noch nicht eingerichtet"))
@@ -3074,6 +3158,8 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def service_path():
+        if bqhid.IS_MACOS:
+            return bqmac.agent_path()
         return os.path.expanduser("~/.config/systemd/user/" + SERVICE)
 
     @staticmethod
@@ -3082,6 +3168,8 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def service_active():
+        if bqhid.IS_MACOS:
+            return bqmac.agent_active()
         systemctl = shutil.which("systemctl")
         if systemctl is None:
             return False
@@ -3134,6 +3222,18 @@ class MainWindow(QMainWindow):
         self.install_service()
 
     def install_service(self):
+        if bqhid.IS_MACOS:
+            daemon = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "bqkeyd.py")
+            try:
+                bqmac.install_agent(sys.executable, daemon, CONFIG_PATH)
+            except (OSError, subprocess.SubprocessError) as exc:
+                QMessageBox.warning(self, tr("Autostart"), str(exc))
+                return
+            self.refresh_service_state()
+            self.show_status(tr("Autostart eingerichtet — die Tasten wirken "
+                                "jetzt dauerhaft."), 5000)
+            return
         available, error = self.systemd_user_available()
         if not available:
             QMessageBox.warning(
@@ -3175,6 +3275,17 @@ class MainWindow(QMainWindow):
         if answer != QMessageBox.StandardButton.Yes:
             return
 
+        if bqhid.IS_MACOS:
+            try:
+                bqmac.remove_agent()
+            except (OSError, subprocess.SubprocessError) as exc:
+                QMessageBox.warning(self, tr("Autostart"), str(exc))
+                return
+            self._service_running = False
+            self.refresh_service_state()
+            self.show_status(tr("Autostart entfernt."), 5000)
+            return
+
         available, error = self.systemd_user_available()
         if not available:
             QMessageBox.warning(
@@ -3210,8 +3321,11 @@ class MainWindow(QMainWindow):
 
     def restart_service_if_running(self):
         if self._service_running:
-            subprocess.run(["systemctl", "--user", "restart", SERVICE],
-                           capture_output=True)
+            if bqhid.IS_MACOS:
+                bqmac.restart_agent()
+            else:
+                subprocess.run(["systemctl", "--user", "restart", SERVICE],
+                               capture_output=True)
             self.show_status(tr("Gespeichert — Dienst neu gestartet."), 3000)
 
     def bindings_changed(self):
@@ -3292,6 +3406,13 @@ def main():
         if notice.exec() != QDialog.DialogCode.Accepted:
             return 0
         remember_safety_notice(settings)
+
+    if bqhid.IS_MACOS:
+        try:
+            bqkeyd.find_vendor_node()
+        except OSError as exc:              # z. B. libhidapi fehlt
+            QMessageBox.critical(None, "hidapi", str(exc))
+            return 1
 
     window = MainWindow()
     window.show()

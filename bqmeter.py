@@ -27,7 +27,11 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bqhid  # noqa: E402
 import bqlamp  # noqa: E402
+
+if bqhid.IS_MACOS:
+    import bqmac  # noqa: E402
 
 
 OFF = (0, 0, 0)
@@ -126,10 +130,15 @@ def read_cpu_times(path="/proc/stat"):
 class CpuSampler:
     def __init__(self, path="/proc/stat"):
         self.path = path
-        self.previous = read_cpu_times(path)
+        self.previous = self._read()
+
+    def _read(self):
+        if bqhid.IS_MACOS:
+            return bqmac.cpu_times()
+        return read_cpu_times(self.path)
 
     def sample(self):
-        current = read_cpu_times(self.path)
+        current = self._read()
         total_delta = current[0] - self.previous[0]
         idle_delta = current[1] - self.previous[1]
         self.previous = current
@@ -143,6 +152,11 @@ class GpuSampler:
     """AMD über sysfs, sonst NVIDIA über nvidia-smi."""
 
     def __init__(self):
+        if bqhid.IS_MACOS:
+            self.paths, self.nvidia_smi = [], None
+            self.source = "ioreg (IOAccelerator)"
+            self.sample()                   # früh scheitern
+            return
         self.paths = [path for path in sorted(glob.glob(
             "/sys/class/drm/card*/device/gpu_busy_percent"))
                       if os.access(path, os.R_OK)]
@@ -158,6 +172,14 @@ class GpuSampler:
 
     def sample(self):
         values = []
+        if bqhid.IS_MACOS:
+            try:
+                value = bqmac.gpu_load()
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise RuntimeError("GPU-Auslastung nicht lesbar: %s" % exc)
+            if value is None:
+                raise RuntimeError("ioreg meldet keine GPU-Auslastung.")
+            return max(0.0, min(100.0, value))
         if self.paths:
             for path in self.paths:
                 try:

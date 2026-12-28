@@ -31,11 +31,8 @@ VERWENDUNG
 """
 
 import argparse
-import fcntl
-import glob
 import os
 import re
-import select
 import shlex
 import shutil
 import struct
@@ -44,7 +41,13 @@ import sys
 import time
 import tomllib
 
+import bqhid
 import bqpaths
+
+if bqhid.IS_MACOS:
+    import bqmac
+else:
+    import fcntl
 
 VENDOR_ID = "373F"
 
@@ -81,7 +84,9 @@ UI_DEV_SETUP = 0x405C5503
 UI_DEV_CREATE = 0x5501
 UI_DEV_DESTROY = 0x5502
 
-KEY_NAMES = {"F%d" % (13 + i): KEY_F13 + i for i in range(12)}
+# macOS kennt nur F13..F20.
+KEY_NAMES = {"F%d" % (13 + i): KEY_F13 + i
+             for i in range(8 if bqhid.IS_MACOS else 12)}
 
 
 class VirtualKeyboard:
@@ -121,6 +126,10 @@ class VirtualKeyboard:
         os.close(self.fd)
 
 
+if bqhid.IS_MACOS:
+    VirtualKeyboard = bqmac.VirtualKeyboard      # noqa: F811
+
+
 # ------------------------------------------------------------------ util ---
 
 def log(msg):
@@ -133,20 +142,9 @@ def find_vendor_node():
     Bewusst nicht auf /dev/hidraw16 festgenagelt -- die Nummern vergibt der
     Kernel in Anschlussreihenfolge und sie aendern sich beim Umstecken.
     """
-    found = []
-    for syspath in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
-        name = os.path.basename(syspath)
-        try:
-            with open(os.path.join(syspath, "device/uevent")) as fh:
-                if VENDOR_ID not in fh.read().upper():
-                    continue
-            with open(os.path.join(syspath, "device/report_descriptor"), "rb") as fh:
-                descriptor = fh.read()
-        except OSError:
-            continue
-        if descriptor.startswith(VENDOR_DESCRIPTOR_PREFIX):
-            found.append(name)
-    return found
+    if bqhid.IS_MACOS:
+        return bqhid.find(bqhid.USAGE_PAGE_VENDOR)
+    return bqhid.find_linux(VENDOR_DESCRIPTOR_PREFIX, VENDOR_ID)
 
 
 def open_vendor_node(retry_forever=False):
@@ -154,8 +152,10 @@ def open_vendor_node(retry_forever=False):
     while True:
         for node in find_vendor_node():
             try:
-                fd = os.open("/dev/" + node, os.O_RDONLY | os.O_NONBLOCK)
-                log("Vendor-Interface offen: /dev/%s (nur lesend)" % node)
+                fd = bqhid.open_device(bqhid.device_path(node),
+                                       os.O_RDONLY | os.O_NONBLOCK)
+                log("Vendor-Interface offen: %s (nur lesend)"
+                    % bqhid.device_path(node))
                 return fd, node
             except PermissionError:
                 log("Keine Rechte auf /dev/%s -- udev-Regel fuer VID %s noetig."
@@ -220,8 +220,8 @@ def load_config(path):
                 continue
             code = KEY_NAMES.get(str(key_name).upper())
             if code is None:
-                log("Unbekannter Tastenname %r in [keys.%s] -- erlaubt: F13..F24"
-                    % (key_name, section))
+                log("Unbekannter Tastenname %r in [keys.%s] -- erlaubt: %s"
+                    % (key_name, section, ", ".join(KEY_NAMES)))
             else:
                 vkeys[key_id] = code
 
@@ -302,7 +302,8 @@ def main():
         try:
             vkbd = VirtualKeyboard(vkeys.values())
         except PermissionError:
-            log("Kein Schreibzugriff auf /dev/uinput -- virtuelle Tasten deaktiviert.")
+            log("Keine Berechtigung für virtuelle Tasten (%s)."
+                % ("Bedienungshilfen" if bqhid.IS_MACOS else "/dev/uinput"))
         except OSError as exc:
             log("uinput nicht verfuegbar (%s) -- virtuelle Tasten deaktiviert." % exc)
         else:
@@ -311,7 +312,7 @@ def main():
                 "Taste %d=%s" % (key_id - FIRST_KEY + 1, names[code])
                 for key_id, code in sorted(vkeys.items()))
             log("Virtuelle Tastatur aktiv: %s" % mapping)
-            log("Diese Tasten sind jetzt in den KDE-Kurzbefehlen aufzeichenbar.")
+            log("Diese Tasten sind jetzt als Kurzbefehl aufzeichenbar.")
 
     if commands:
         log("%d Taste(n) mit Kommando belegt." % len(commands))
@@ -320,17 +321,12 @@ def main():
 
     try:
         while True:
-            ready, _, _ = select.select([fd], [], [], 5.0)
-            if not ready:
-                continue
             try:
-                data = os.read(fd, 512)
-            except BlockingIOError:
-                continue
+                data = bqhid.read(fd, 512, 1.0)
             except OSError as exc:
                 # Tastatur abgezogen -- auf Wiederkehr warten.
-                log("Verbindung zu /dev/%s verloren (%s)." % (node, exc))
-                os.close(fd)
+                log("Verbindung zu %s verloren (%s)." % (node, exc))
+                bqhid.close(fd)
                 fd, node = open_vendor_node(retry_forever=True)
                 continue
             if not data:
@@ -372,7 +368,7 @@ def main():
         log("Beendet.")
     finally:
         if fd is not None:
-            os.close(fd)
+            bqhid.close(fd)
         if vkbd is not None:
             vkbd.close()
 

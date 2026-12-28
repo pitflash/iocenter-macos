@@ -1,0 +1,39 @@
+# macOS (experimental)
+
+Not yet tested on a Mac or a real keyboard. Run the steps in this order.
+
+## Setup
+
+    brew install hidapi
+    python3 -m venv ~/dm
+    ~/dm/bin/pip install -r requirements.txt
+
+Do not run the official web app (IO Center Web) at the same time.
+
+## 1. Read-only checks
+
+    ~/dm/bin/python bqdevice.py              # model, serial, firmware
+    ~/dm/bin/python bqlamp.py --info         # lamp count and positions
+    ~/dm/bin/python bqmeter.py --show-keys   # load meter layout
+    ~/dm/bin/python bqkeyd.py --list-keys    # press the display keys, Ctrl-C ends
+    ~/dm/bin/python bqdock.py --settings
+
+If opening fails, allow your terminal under System Settings > Privacy &
+Security > Input Monitoring, then restart the terminal.
+
+## 2. Writing
+
+    ~/dm/bin/python bqlight.py --effect static --color '#ff2800'
+    ~/dm/bin/python bqmeter.py
+    ~/dm/bin/python bqgui.py
+
+Change key or dock images last. The original author verified the protocol on
+firmware 1.29.0.
+
+## Permissions and limits
+
+* Virtual keys need the Accessibility permission for the app that runs Python.
+* Only F13-F20 exist on macOS. F14/F15 change display brightness by default.
+* "Autostart" installs a LaunchAgent. It runs Python without your terminal, so
+  macOS may ask for the permissions again. Log: ~/Library/Logs/iocenter-keyd.log
+* GPU load comes from `ioreg`, which is not a documented interface.

@@ -34,7 +34,7 @@ and CPU/GPU load meters. Firmware operations are deliberately excluded.
 
 %install
 %pyproject_install
-%pyproject_save_files bqconfig bqdevice bqdock bqgui bqi18n bqimage bqkeyd bqlamp bqlight bqlink bqmeta bqmeter bqpaths bqui
+%pyproject_save_files bqconfig bqdevice bqdock bqgui bqhid bqi18n bqimage bqkeyd bqlamp bqlight bqlink bqmac bqmeta bqmeter bqpaths bqui
 
 %check
 QT_QPA_PLATFORM=offscreen %{python3} -m unittest discover -v

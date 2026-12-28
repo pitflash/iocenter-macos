@@ -24,12 +24,18 @@ LANGUAGES = {"de": "Deutsch", "en": "English"}
 _current = "de"
 
 ENGLISH = {
+    "Berechtigungen: Systemeinstellungen → Datenschutz & Sicherheit → Eingabeüberwachung und Bedienungshilfen. Danach die App neu starten.":
+        "Permissions: System Settings → Privacy & Security → Input Monitoring and Accessibility. Then restart the app.",
+    "✓ Virtuelle F13–F20-Tasten verfügbar": "✓ Virtual F13–F20 keys available",
+    "! Bedienungshilfen-Berechtigung fehlt": "! Accessibility permission missing",
+    "Die App braucht Zugriff auf das Gerät und für virtuelle Tasten die Bedienungshilfen-Berechtigung. Hinterlegte Tastenbefehle laufen mit deinen Benutzerrechten — verwende deshalb nur vertrauenswürdige Kommandos und Dateien. Automatische Sicherungen können bei der Wiederherstellung helfen, sind aber keine Garantie für eine erfolgreiche Rettung.":
+        "The app needs access to the device and, for virtual keys, the Accessibility permission. Assigned key commands run with your user permissions, so only use commands and files you trust. Automatic backups can help with restoring, but do not guarantee a successful recovery.",
     # -- Fenster, Kopfzeile, Bereiche
     "IO Center für Linux": "IO Center for Linux",
     "Verbinde …": "Connecting …",
-    "Verbunden über /dev/%s": "Connected via /dev/%s",
+    "Verbunden über %s": "Connected via %s",
     "Keine Tastatur gefunden": "No keyboard found",
-    "Kein Zugriff auf /dev/%s (%s)": "No access to /dev/%s (%s)",
+    "Kein Zugriff auf %s (%s)": "No access to %s (%s)",
     "Tastatur getrennt": "Keyboard disconnected",
     "Tasten": "Keys",
     "Media-Dock": "Media Dock",

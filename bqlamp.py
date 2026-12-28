@@ -32,12 +32,16 @@ VERWENDUNG
 """
 
 import argparse
-import fcntl
-import glob
 import os
 import struct
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bqhid  # noqa: E402
+
+if not bqhid.IS_MACOS:
+    import fcntl
 
 # LampArray-Deskriptor am Anfang: 05 59 09 01 a1 01
 LAMPARRAY_PREFIX = bytes.fromhex("05590901a101")
@@ -68,16 +72,9 @@ HIDIOCGFEATURE = lambda size: (3 << 30) | (size << 16) | (0x48 << 8) | 0x07
 
 def find_lamparray_node():
     """Sucht den LampArray-Knoten über den Report-Deskriptor."""
-    found = []
-    for syspath in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
-        try:
-            with open(os.path.join(syspath, "device/report_descriptor"), "rb") as fh:
-                descriptor = fh.read()
-        except OSError:
-            continue
-        if descriptor.startswith(LAMPARRAY_PREFIX):
-            found.append(os.path.basename(syspath))
-    return found
+    if bqhid.IS_MACOS:
+        return bqhid.find(bqhid.USAGE_PAGE_LAMPARRAY)
+    return bqhid.find_linux(LAMPARRAY_PREFIX)
 
 
 class Lamp:
@@ -102,9 +99,9 @@ class LampArray:
                 raise SystemExit(
                     "Kein HID-LampArray gefunden. Ist die Tastatur "
                     "angeschlossen?")
-            path = "/dev/" + nodes[0]
+            path = bqhid.device_path(nodes[0])
         self.path = path
-        self.fd = os.open(path, os.O_RDWR)
+        self.fd = bqhid.open_device(path, os.O_RDWR)
         self._lamps = None
         self._owned = False
 
@@ -115,11 +112,13 @@ class LampArray:
     def close(self):
         if self._owned:
             self.release()
-        os.close(self.fd)
+        bqhid.close(self.fd)
 
     # ---- Feature-Reports ----
 
     def _get_feature(self, report_id, size):
+        if bqhid.IS_MACOS:
+            return bqhid.get_feature(self.fd, report_id, size)
         buffer = bytearray(size + 1)
         buffer[0] = report_id
         fcntl.ioctl(self.fd, HIDIOCGFEATURE(len(buffer)), buffer)
@@ -131,6 +130,9 @@ class LampArray:
         buffer = bytearray(size + 1)
         buffer[0] = report_id
         buffer[1:1 + len(payload)] = payload
+        if bqhid.IS_MACOS:
+            bqhid.send_feature(self.fd, buffer)
+            return
         fcntl.ioctl(self.fd, HIDIOCSFEATURE(len(buffer)), bytes(buffer))
 
     # ---- Lampen vermessen ----

@@ -10,10 +10,10 @@ Fachmodul über seine eigene Whitelist.
 from collections import deque
 import os
 import secrets
-import select
 import struct
 import time
 
+import bqhid
 import bqkeyd
 
 
@@ -89,14 +89,14 @@ class QLink:
             nodes = bqkeyd.find_vendor_node()
             if not nodes:
                 raise SystemExit("Keine be quiet! Tastatur gefunden.")
-            path = "/dev/" + nodes[0]
+            path = bqhid.device_path(nodes[0])
         self.path = path
-        self.fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        self.fd = bqhid.open_device(path, os.O_RDWR | os.O_NONBLOCK)
         try:
             self._drain()
             self._open_session()
         except BaseException:
-            os.close(self.fd)
+            bqhid.close(self.fd)
             self.fd = None
             raise
 
@@ -117,7 +117,7 @@ class QLink:
                     pass
                 self.session = 0
         finally:
-            os.close(self.fd)
+            bqhid.close(self.fd)
             self.fd = None
 
     def allow(self, command):
@@ -131,24 +131,14 @@ class QLink:
         return self.sequence
 
     def _drain(self):
-        while True:
-            ready, _, _ = select.select([self.fd], [], [], 0)
-            if not ready:
-                return
-            try:
-                os.read(self.fd, PACKET_SIZE)
-            except BlockingIOError:
-                return
+        while bqhid.read(self.fd, PACKET_SIZE, 0) is not None:
+            pass
 
     def _read_frame(self, deadline):
         while time.monotonic() < deadline:
-            ready, _, _ = select.select(
-                [self.fd], [], [], max(0.0, deadline - time.monotonic()))
-            if not ready:
-                return None
-            try:
-                frame = os.read(self.fd, PACKET_SIZE)
-            except BlockingIOError:
+            frame = bqhid.read(
+                self.fd, PACKET_SIZE, max(0.0, deadline - time.monotonic()))
+            if frame is None:
                 continue
             if len(frame) != PACKET_SIZE:
                 continue
@@ -166,7 +156,7 @@ class QLink:
         packet = build_frame(
             self.session if session is None else session,
             sequence, command, payload)
-        written = os.write(self.fd, b"\x00" + packet)
+        written = bqhid.write(self.fd, b"\x00" + packet)
         if written != PACKET_SIZE + 1:
             raise IOError("QLink-Report unvollständig geschrieben: %d Byte"
                           % written)
