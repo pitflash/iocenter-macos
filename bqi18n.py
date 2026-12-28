@@ -31,7 +31,7 @@ ENGLISH = {
     "Die App braucht Zugriff auf das Gerät und für virtuelle Tasten die Bedienungshilfen-Berechtigung. Hinterlegte Tastenbefehle laufen mit deinen Benutzerrechten — verwende deshalb nur vertrauenswürdige Kommandos und Dateien. Automatische Sicherungen können bei der Wiederherstellung helfen, sind aber keine Garantie für eine erfolgreiche Rettung.":
         "The app needs access to the device and, for virtual keys, the Accessibility permission. Assigned key commands run with your user permissions, so only use commands and files you trust. Automatic backups can help with restoring, but do not guarantee a successful recovery.",
     # -- Fenster, Kopfzeile, Bereiche
-    "IO Center für Linux": "IO Center for Linux",
+    "IO Center für Linux": "IO Center for MacOS",
     "Verbinde …": "Connecting …",
     "Verbunden über %s": "Connected via %s",
     "Keine Tastatur gefunden": "No keyboard found",
@@ -72,7 +72,7 @@ ENGLISH = {
     "Soweit gesetzlich zulässig, übernehmen die Mitwirkenden keine Haftung "
     "für Geräteschäden, Datenverlust, Fehlkonfigurationen, Ausfallzeiten oder "
     "sonstige direkte und indirekte Schäden.":
-        "IO Center for Linux is provided without warranty of any kind. You "
+        "IO Center for MacOS is provided without warranty of any kind. You "
         "decide whether to use the software. To the extent permitted by law, "
         "the contributors accept no liability for device damage, data loss, "
         "misconfiguration, downtime, or other direct or indirect damage.",

@@ -11,7 +11,7 @@
 
 An independent community interface for the **be quiet! Dark Mount**:
 display-key images, Media Dock controls, onboard and LampArray lighting,
-Linux shortcuts, and CPU/GPU utilization indicators.
+MacOS shortcuts, and CPU/GPU utilization indicators.
 
 > **Unofficial project:** This project is not affiliated with be quiet! and is
 > not supported by the manufacturer. Product and brand names are used solely

@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=IO Center for Linux
-Name[de]=IO Center für Linux
+Name=IO Center for MacOS
+Name[de]=IO Center für MacOS
 Comment=Control a be quiet! Dark Mount keyboard
-Comment[de]=be quiet! Dark Mount unter Linux steuern
+Comment[de]=be quiet! Dark Mount unter MacOS steuern
 Exec=iocenter-linux
 Icon=io.github.re133.iocenterlinux
 Terminal=false

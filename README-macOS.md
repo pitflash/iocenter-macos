@@ -45,3 +45,7 @@ firmware 1.29.0.
 * "Autostart" installs a LaunchAgent. It runs Python without your terminal, so
   macOS may ask for the permissions again. Log: ~/Library/Logs/iocenter-keyd.log
 * GPU load comes from `ioreg`, which is not a documented interface.
+
+## Tipps
+
+* if a Display key assignment does not work, deactivate it in the IO Center app. Shut down IO Center before writing it again via iocenter-macos
