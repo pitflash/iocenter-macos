@@ -1,4 +1,4 @@
-# IO Center for Linux
+# IO Center for Linux but works now under MacOS as well
 
 > **This is a fork of [re133/iocenter-linux](https://github.com/re133/iocenter-linux)**
 > that adds experimental macOS support (modified December 2026).
