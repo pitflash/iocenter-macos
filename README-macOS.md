@@ -1,6 +1,9 @@
 # macOS (experimental)
 
-Not yet tested on a Mac or a real keyboard. Run the steps in this order.
+Tested on a Mac with a Dark Mount on firmware 1.32.0: device info, lamp
+info, load meter key mapping, display key presses and setting a static
+lighting effect. Everything else is untested on real hardware.
+Run the steps in this order.
 
 ## Setup
 
@@ -32,7 +35,12 @@ firmware 1.29.0.
 
 ## Permissions and limits
 
-* Virtual keys need the Accessibility permission for the app that runs Python.
+* Virtual keys need permission to control the Mac for the app that runs Python:
+  "Accessibility" up to macOS 26, "Device Control and Data Access" on 27.0-27.2,
+  "System & App Protection Override" from 27.3 (untested for this tool).
+  Commands assigned to display keys do not need it.
+* Close IO Center (app and browser tab) before writing. Since firmware 1.31
+  only the oldest open session may make changes.
 * Only F13-F20 exist on macOS. F14/F15 change display brightness by default.
 * "Autostart" installs a LaunchAgent. It runs Python without your terminal, so
   macOS may ask for the permissions again. Log: ~/Library/Logs/iocenter-keyd.log

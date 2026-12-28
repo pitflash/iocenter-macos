@@ -1,5 +1,9 @@
 # IO Center for Linux
 
+> **This is a fork of [re133/iocenter-linux](https://github.com/re133/iocenter-linux)**
+> that adds experimental macOS support (modified December 2026).
+> See [README-macOS.md](README-macOS.md).
+
 <p align="center">
   <img src="data/io.github.re133.iocenterlinux.svg" width="144"
        alt="IO Center for Linux">
