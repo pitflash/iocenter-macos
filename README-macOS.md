@@ -61,6 +61,8 @@ firmware 1.29.0.
 * Autostart remembers this folder and its `.venv`. If you move or rename the
   folder, delete `.venv`, create it again and re-enable autostart.
 * GPU load comes from `ioreg`, which is not a documented interface.
+* Button "Web app" uses default browser of your system, which is typically Safari but IOCenter *does not work* under Safari
+
 
 ## Tipps
 
