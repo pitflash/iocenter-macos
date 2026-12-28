@@ -26,6 +26,15 @@ DEFAULT_TIMEOUT = 2.0
 CMD_OPEN_SESSION = (0x01, 0x01)
 CMD_CLOSE_SESSION = (0x01, 0x02)
 
+# Ab Firmware 1.31 darf nur die älteste offene Sitzung schreiben.
+STATUS_NOT_ACTIVE = 9
+ACTIVATE_TIMEOUT = 8.0
+
+
+class NotActiveError(IOError):
+    """Das Gerät lehnt ab, weil eine andere Sitzung älter ist."""
+
+
 _CRC_TABLE = []
 for _index in range(256):
     _value = _index
@@ -112,7 +121,10 @@ class QLink:
         try:
             if self.session:
                 try:
-                    self._exchange(CMD_CLOSE_SESSION, b"", self.session)
+                    # Die Session-ID gehört in die Nutzlast, sonst bleibt
+                    # die Sitzung bis zum Zeitablauf offen.
+                    self._exchange(CMD_CLOSE_SESSION,
+                                   bytes((self.session,)), self.session)
                 except (OSError, TimeoutError):
                     pass
                 self.session = 0
@@ -169,6 +181,11 @@ class QLink:
             if tuple(frame[5:7]) != tuple(command) or frame[4] != sequence:
                 self._pending.append(frame)
                 continue
+            if frame[3] == STATUS_NOT_ACTIVE:
+                raise NotActiveError(
+                    "Ein anderes Programm hält die Tastatur (Status 9). "
+                    "IO Center bzw. den Browser-Tab der Web-App beenden und "
+                    "erneut versuchen.")
             if frame[3] != 0:
                 raise IOError(
                     "Gerät hat %02x/%02x abgelehnt (Status %d)."
@@ -184,13 +201,33 @@ class QLink:
         response = self._exchange(
             CMD_OPEN_SESSION, nonce_bytes + bytes((2,)), session=0)
         self.session = parse_open_session(response, nonce_bytes)
+        self.active = len(response) > 5 and response[5] == 1
+
+    def _activate(self):
+        """Sitzung neu öffnen, bis sie die aktive ist oder die Zeit abläuft."""
+        deadline = time.monotonic() + ACTIVATE_TIMEOUT
+        while time.monotonic() < deadline:
+            try:
+                self._exchange(CMD_CLOSE_SESSION, bytes((self.session,)))
+            except (OSError, TimeoutError):
+                pass
+            self.session = 0
+            time.sleep(0.5)
+            self._open_session()
+            if self.active:
+                return
 
     def request(self, command, payload=b"", return_frame=False):
         command = tuple(command)
         if command not in self.allowed_commands:
             raise ValueError("Kommando %02x %02x steht nicht auf der "
                              "Whitelist." % command)
-        return self._exchange(command, payload, return_frame=return_frame)
+        try:
+            return self._exchange(command, payload, return_frame=return_frame)
+        except NotActiveError:
+            # Abgelehnt heißt nicht ausgeführt: ein zweiter Versuch ist sicher.
+            self._activate()
+            return self._exchange(command, payload, return_frame=return_frame)
 
     def read_notification(self, command, predicate=None, timeout=None):
         """Eine unaufgeforderte, CRC-geprüfte Nachricht abholen."""
