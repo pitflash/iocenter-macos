@@ -7,28 +7,42 @@ Run the steps in this order.
 
 ## Setup
 
-    brew install hidapi
-    python3 -m venv ~/dm
-    ~/dm/bin/pip install -r requirements.txt
+You need [Homebrew](https://brew.sh) and Git (`xcode-select --install`).
 
-Do not run the official web app (IO Center Web) at the same time.
+    brew install python hidapi
+    git clone https://github.com/pitflash/iocenter-macos.git
+    cd iocenter-macos
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements.txt
+
+`.venv` is a private Python environment inside the project folder. It keeps the
+required packages apart from the rest of your system.
+
+**Run all following commands inside the `iocenter-macos` folder.**
+
+To update later:
+
+    git pull
+    .venv/bin/pip install -r requirements.txt
+
+Do not run the official IO Center (app or web app) at the same time.
 
 ## 1. Read-only checks
 
-    ~/dm/bin/python bqdevice.py              # model, serial, firmware
-    ~/dm/bin/python bqlamp.py --info         # lamp count and positions
-    ~/dm/bin/python bqmeter.py --show-keys   # load meter layout
-    ~/dm/bin/python bqkeyd.py --list-keys    # press the display keys, Ctrl-C ends
-    ~/dm/bin/python bqdock.py --settings
+    .venv/bin/python bqdevice.py              # model, serial, firmware
+    .venv/bin/python bqlamp.py --info         # lamp count and positions
+    .venv/bin/python bqmeter.py --show-keys   # load meter layout
+    .venv/bin/python bqkeyd.py --list-keys    # press the display keys, Ctrl-C ends
+    .venv/bin/python bqdock.py --settings
 
 If opening fails, allow your terminal under System Settings > Privacy &
 Security > Input Monitoring, then restart the terminal.
 
 ## 2. Writing
 
-    ~/dm/bin/python bqlight.py --effect static --color '#ff2800'
-    ~/dm/bin/python bqmeter.py
-    ~/dm/bin/python bqgui.py
+    .venv/bin/python bqlight.py --effect static --color '#ff2800'
+    .venv/bin/python bqmeter.py
+    .venv/bin/python bqgui.py
 
 Change key or dock images last. The original author verified the protocol on
 firmware 1.29.0.
@@ -44,6 +58,8 @@ firmware 1.29.0.
 * Only F13-F20 exist on macOS. F14/F15 change display brightness by default.
 * "Autostart" installs a LaunchAgent. It runs Python without your terminal, so
   macOS may ask for the permissions again. Log: ~/Library/Logs/iocenter-keyd.log
+* Autostart remembers this folder and its `.venv`. If you move or rename the
+  folder, delete `.venv`, create it again and re-enable autostart.
 * GPU load comes from `ioreg`, which is not a documented interface.
 
 ## Tipps
